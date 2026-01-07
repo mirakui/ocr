@@ -15,7 +15,7 @@ from .models import (
     PageStatus,
     SourceType,
 )
-from .output import combine_page_results, resolve_output_path, write_markdown
+from .output import append_page_result, init_output_file, resolve_output_path
 from .pdf_handler import extract_pages
 
 
@@ -45,15 +45,18 @@ class Converter:
         self,
         config: ConversionConfig,
         progress_callback: Optional[ProgressCallback] = None,
+        output_path: Optional[Path] = None,
     ):
         """Initialize the converter.
 
         Args:
             config: Conversion configuration.
             progress_callback: Optional callback for progress updates.
+            output_path: Optional output file path for incremental writing.
         """
         self.config = config
         self.progress_callback = progress_callback
+        self.output_path = output_path
         self.gemini_client = GeminiClient()
 
     def convert_page(self, page: Page) -> PageResult:
@@ -115,12 +118,20 @@ class Converter:
         pages = list(self._get_pages(input_source))
         total_pages = len(pages)
 
-        for page in pages:
+        # Initialize output file for incremental writing
+        if self.output_path:
+            init_output_file(self.output_path)
+
+        for idx, page in enumerate(pages):
             if self.progress_callback:
                 self.progress_callback(page.index + 1, total_pages, "processing")
 
             result = self.convert_page(page)
             page_results.append(result)
+
+            # Write page result immediately
+            if self.output_path:
+                append_page_result(result, self.output_path, is_first=(idx == 0))
 
             if self.progress_callback:
                 status = "done" if result.status == PageStatus.SUCCESS else "failed"
@@ -162,13 +173,9 @@ def convert_pdf_to_markdown(
     input_source = detect_input_type(input_path)
     resolved_output = resolve_output_path(input_path, output_path)
 
-    # Convert
-    converter = Converter(config, progress_callback)
+    # Convert with incremental writing
+    converter = Converter(config, progress_callback=progress_callback, output_path=resolved_output)
     result = converter.convert_all(input_source)
-
-    # Write output
-    markdown_content = combine_page_results(result.page_results)
-    write_markdown(markdown_content, resolved_output)
     result.output_path = resolved_output
 
     return result

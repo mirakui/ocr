@@ -105,11 +105,44 @@ class TestConverter:
         assert result.failed_pages == 0
 
 
+class TestConverterIncrementalWrite:
+    """Tests for incremental file writing."""
+
+    @patch("pdf_to_markdown.converter.GeminiClient")
+    @patch("pdf_to_markdown.converter.extract_pages")
+    @patch("pdf_to_markdown.converter.append_page_result")
+    @patch("pdf_to_markdown.converter.init_output_file")
+    def test_writes_incrementally(
+        self, mock_init, mock_append, mock_extract, mock_gemini_class, tmp_path: Path
+    ):
+        """Should write each page to file immediately after conversion."""
+        # Setup mocks
+        mock_pages = [
+            Page(index=0, image=Image.new("RGB", (100, 100)), source_name="p1"),
+            Page(index=1, image=Image.new("RGB", (100, 100)), source_name="p2"),
+        ]
+        mock_extract.return_value = iter(mock_pages)
+
+        mock_client = MagicMock()
+        mock_client.convert_image_to_markdown.return_value = "# Content"
+        mock_gemini_class.return_value = mock_client
+
+        output_path = tmp_path / "output.md"
+        config = ConversionConfig()
+        converter = Converter(config, output_path=output_path)
+        input_source = InputSource(path=Path("/test.pdf"), source_type=SourceType.PDF)
+
+        converter.convert_all(input_source)
+
+        # Should init file once at start
+        mock_init.assert_called_once_with(output_path)
+        # Should append each page
+        assert mock_append.call_count == 2
+
+
 class TestConvertPdfToMarkdown:
     """Tests for the main conversion function."""
 
-    @patch("pdf_to_markdown.converter.write_markdown")
-    @patch("pdf_to_markdown.converter.combine_page_results")
     @patch("pdf_to_markdown.converter.Converter")
     @patch("pdf_to_markdown.converter.detect_input_type")
     @patch("pdf_to_markdown.converter.resolve_output_path")
@@ -118,8 +151,6 @@ class TestConvertPdfToMarkdown:
         mock_resolve,
         mock_detect,
         mock_converter_class,
-        mock_combine,
-        mock_write,
         tmp_path: Path,
     ):
         """Should execute full conversion flow."""
@@ -141,9 +172,10 @@ class TestConvertPdfToMarkdown:
         mock_converter.convert_all.return_value = mock_result
         mock_converter_class.return_value = mock_converter
 
-        mock_combine.return_value = "<!-- Page 1 -->\n\n# Test"
-
         result = convert_pdf_to_markdown(input_path)
 
         assert result.successful_pages == 1
-        mock_write.assert_called_once()
+        # Converter should be created with output_path
+        mock_converter_class.assert_called_once()
+        call_kwargs = mock_converter_class.call_args[1]
+        assert call_kwargs.get("output_path") == output_path

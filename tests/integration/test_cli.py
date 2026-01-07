@@ -137,6 +137,21 @@ class TestCLIProgressDisplay:
         call_args = mock_convert.call_args
         assert call_args[1]["progress_callback"] is not None
 
+    def test_progress_tracker_estimates_time(self):
+        """Should estimate remaining time based on elapsed time."""
+        from pdf_to_markdown.cli import ProgressTracker
+
+        tracker = ProgressTracker(total_pages=10)
+
+        # Simulate completing 2 pages at 1 second each
+        tracker._page_times = [1.0, 1.0]
+        tracker.completed_pages = 2
+
+        # After 2 pages at 1 sec/page, remaining 8 pages should take ~8 seconds
+        eta = tracker.get_eta()
+        assert eta is not None
+        assert 7.5 <= eta <= 8.5  # Allow some tolerance
+
 
 class TestCLIDirectoryInput:
     """Tests for directory input support (US5)."""

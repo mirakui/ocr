@@ -36,6 +36,22 @@ def format_failed_page_marker(page_index: int) -> str:
     return f"<!-- Page {page_index + 1}: Conversion failed -->"
 
 
+def format_page_content(page_result: PageResult) -> str:
+    """Format a single page result as markdown content.
+
+    Args:
+        page_result: PageResult to format.
+
+    Returns:
+        Formatted markdown content for this page.
+    """
+    if page_result.status == PageStatus.SUCCESS:
+        marker = format_page_marker(page_result.page_index)
+        return f"{marker}\n\n{page_result.markdown}"
+    else:
+        return format_failed_page_marker(page_result.page_index)
+
+
 def combine_page_results(page_results: list[PageResult]) -> str:
     """Combine page results into a single markdown string.
 
@@ -95,3 +111,41 @@ def write_markdown(content: str, output_path: Path) -> None:
         output_path.write_text(content, encoding="utf-8")
     except Exception as e:
         raise OutputError(f"Failed to write output file {output_path}: {e}") from e
+
+
+def init_output_file(output_path: Path) -> None:
+    """Initialize an empty output file.
+
+    Creates the file (and parent directories) and clears any existing content.
+
+    Args:
+        output_path: Path to the output file.
+
+    Raises:
+        OutputError: If initialization fails.
+    """
+    try:
+        output_path.parent.mkdir(parents=True, exist_ok=True)
+        output_path.write_text("", encoding="utf-8")
+    except Exception as e:
+        raise OutputError(f"Failed to initialize output file {output_path}: {e}") from e
+
+
+def append_page_result(page_result: PageResult, output_path: Path, is_first: bool = False) -> None:
+    """Append a page result to the output file.
+
+    Args:
+        page_result: PageResult to append.
+        output_path: Path to the output file.
+        is_first: Whether this is the first page (no leading separator).
+
+    Raises:
+        OutputError: If appending fails.
+    """
+    try:
+        content = format_page_content(page_result)
+        separator = "" if is_first else "\n\n"
+        with open(output_path, "a", encoding="utf-8") as f:
+            f.write(f"{separator}{content}")
+    except Exception as e:
+        raise OutputError(f"Failed to append to output file {output_path}: {e}") from e
