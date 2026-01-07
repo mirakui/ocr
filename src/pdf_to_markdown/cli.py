@@ -87,8 +87,8 @@ def main(
             verbose=verbose,
         )
 
-        # Setup progress callback
-        progress_callback = print_progress if verbose else None
+        # Setup progress callback - always show progress by default
+        progress_callback = print_progress
 
         # Show what we're converting
         if input_path.is_dir():

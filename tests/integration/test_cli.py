@@ -113,6 +113,31 @@ class TestCLIOutputOptions:
         assert result.exit_code == 0
 
 
+class TestCLIProgressDisplay:
+    """Tests for progress display."""
+
+    @patch("pdf_to_markdown.cli.convert_pdf_to_markdown")
+    def test_shows_progress_by_default(self, mock_convert, tmp_path: Path):
+        """Should show progress by default without --verbose flag."""
+        pdf_path = tmp_path / "test.pdf"
+        pdf_path.write_bytes(b"%PDF-1.4")
+
+        mock_result = MagicMock()
+        mock_result.total_pages = 1
+        mock_result.successful_pages = 1
+        mock_result.failed_pages = 0
+        mock_result.output_path = tmp_path / "test.md"
+        mock_convert.return_value = mock_result
+
+        runner = CliRunner()
+        result = runner.invoke(main, [str(pdf_path)])
+
+        assert result.exit_code == 0
+        # Progress callback should be passed even without --verbose
+        call_args = mock_convert.call_args
+        assert call_args[1]["progress_callback"] is not None
+
+
 class TestCLIDirectoryInput:
     """Tests for directory input support (US5)."""
 
